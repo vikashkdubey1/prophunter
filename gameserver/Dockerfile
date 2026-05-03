@@ -41,4 +41,13 @@ EXPOSE 7777/udp
 # var so the same image works regardless of what Unity named the .x86_64
 # file. Defaults match docs/server-build.md.
 ENV PROPHUNT_SERVER_BIN=PropHuntServer.x86_64
+
+# Anti-cheat telemetry pipeline (Phase 10). Empty defaults — set them in
+# Helm values / docker-compose / Agones GameServer template:
+#   TELEMETRY_URL=http://telemetry-svc.prophunt.svc.cluster.local:8085
+#   TELEMETRY_INGEST_KEY=<shared secret matching telemetry-svc>
+# When either is empty AntiCheatTelemetry degrades to log-only.
+ENV TELEMETRY_URL=""
+ENV TELEMETRY_INGEST_KEY=""
+
 ENTRYPOINT ["/bin/sh", "-c", "exec ./${PROPHUNT_SERVER_BIN} -batchmode -nographics -logFile /dev/stdout"]

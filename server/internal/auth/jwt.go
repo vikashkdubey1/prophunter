@@ -14,8 +14,15 @@ const MinSigningKeyBytes = 32
 
 // Claims is the JWT payload we issue. Embeds RegisteredClaims so iss/exp/iat
 // are part of the same struct.
+//
+// Role is empty for normal user tokens. Set it via IssueWithRole when
+// minting privileged tokens (e.g. "admin" for telemetry-svc's
+// /v1/events/recent endpoint). The omitempty tag keeps standard tokens
+// the same shape as before this field was added — backward compatible
+// with consumers that don't expect it.
 type Claims struct {
 	UserID string `json:"sub"`
+	Role   string `json:"role,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -39,11 +46,18 @@ func NewSigner(key []byte, issuer string, ttl time.Duration) (*Signer, error) {
 	return &Signer{key: key, issuer: issuer, ttl: ttl}, nil
 }
 
-// Issue mints a token for userID expiring ttl from now.
+// Issue mints a regular (no role) token for userID expiring ttl from now.
 func (s *Signer) Issue(userID string) (token string, expiresAt time.Time, err error) {
+	return s.IssueWithRole(userID, "")
+}
+
+// IssueWithRole mints a token with the given role claim. Use "admin" for
+// privileged tokens consumed by admin-only endpoints.
+func (s *Signer) IssueWithRole(userID, role string) (token string, expiresAt time.Time, err error) {
 	expiresAt = time.Now().Add(s.ttl)
 	claims := Claims{
 		UserID: userID,
+		Role:   role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    s.issuer,
 			Subject:   userID,

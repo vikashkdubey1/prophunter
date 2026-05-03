@@ -133,14 +133,40 @@ When you create new files, put them in the right place. If you're unsure, ask be
 
 _(Update this section at the end of each phase.)_
 
-- [ ] Phase 0 — Repo bootstrap
-- [ ] Phase 1 — Unity project + FishNet
-- [ ] Phase 2 — Movement with prediction
-- [ ] Phase 3 — Prop transform + combat
-- [ ] Phase 4 — Match flow & round state
-- [ ] Phase 5 — Backend skeleton (auth, profile)
-- [ ] Phase 6 — Matchmaking & MMR
-- [ ] Phase 7 — Dedicated server build & Agones
-- [ ] Phase 8 — Touch controls & tablet builds
-- [ ] Phase 9 — CI/CD
-- [ ] Phase 10 — Anti-cheat & telemetry
+- [x] Phase 0 — Repo bootstrap
+- [x] Phase 1 — Unity project + FishNet
+- [x] Phase 2 — Movement with prediction
+- [x] Phase 3 — Prop transform + combat
+- [x] Phase 4 — Match flow & round state
+- [x] Phase 5 — Backend skeleton (auth, profile)
+- [x] Phase 6 — Matchmaking & MMR
+- [x] Phase 7 — Dedicated server build & Agones
+- [x] Phase 8 — Touch controls & tablet builds
+- [x] Phase 9 — CI/CD
+- [x] Phase 10 — Anti-cheat & telemetry
+
+---
+
+## Known TODOs
+
+Things deliberately deferred — pick these up post-Phase-10 once the
+foundation is in production and signal informs prioritisation.
+
+- **Lag-comp rewinding for `LineOfSightValidator`** — Phase 10 ships a
+  non-rewound raycast. Real fairness needs the server to rewind every
+  networked player position to the client's reported tick before
+  raycasting. Hooks are in place (`clientTick` is already plumbed from
+  `HitscanWeapon.CmdFire`); needs a tick-indexed transform history per
+  networked actor.
+- **BigQuery export** for `telemetry-svc` — `docs/telemetry.md` is the
+  design doc; the daily CronJob that snapshots Postgres partitions →
+  GCS → BigQuery is not implemented. Wait for real volume to plan
+  costs / schema against.
+- **Real Open Match migration** — Phase 6 ships an in-process
+  matchmaker; `server/cmd/matchmaker/MIGRATION.md` is the recipe for
+  swapping in Open Match (Frontend / MMF / Director). Trigger when
+  concurrent tickets exceed ~5k or region-aware matching matters.
+- **`PLACEHOLDER-OWNER`** — replace in `server/go.mod` and the four
+  `deploy/helm/*/values.yaml` `image.repository` defaults once the
+  GitHub org/owner is decided. Workflows already use
+  `${{ github.repository_owner }}` and resolve automatically.

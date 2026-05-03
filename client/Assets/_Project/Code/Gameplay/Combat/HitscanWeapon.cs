@@ -1,5 +1,6 @@
 using FishNet.Connection;
 using FishNet.Object;
+using PropHunt.Networking.AntiCheat;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -24,9 +25,18 @@ namespace PropHunt.Gameplay.Combat
         private float _serverNextFireTime;
         private int _propLayer;
 
+        // Optional anti-cheat observers — Phase 10. Found via GetComponent
+        // so a player without them set up still works; when present they
+        // record telemetry but don't gate gameplay (the existing
+        // _serverNextFireTime + raycast remain authoritative).
+        private FireRateValidator _fireRateValidator;
+        private LineOfSightValidator _losValidator;
+
         private void Awake()
         {
             _propLayer = LayerMask.NameToLayer("Prop");
+            _fireRateValidator = GetComponent<FireRateValidator>();
+            _losValidator = GetComponent<LineOfSightValidator>();
         }
 
         private void Update()
@@ -50,10 +60,16 @@ namespace PropHunt.Gameplay.Combat
         private void CmdFire(uint clientTick, Vector3 origin, Vector3 direction, NetworkConnection conn = null)
         {
             if (_config == null) return;
+
+            // Anti-cheat (additive): validators observe every CmdFire and
+            // record telemetry; they don't gate gameplay.
+            if (_fireRateValidator != null) _fireRateValidator.NotifyShotAttempt(_config.FireRate);
+            if (_losValidator != null) _losValidator.NotifyShotAttempt(clientTick, origin, direction, _config.Range);
+
             if (Time.time < _serverNextFireTime) return;
             _serverNextFireTime = Time.time + 1f / Mathf.Max(0.001f, _config.FireRate);
 
-            // TODO(Phase 10): rewind world state to clientTick (lag comp)
+            // TODO: rewind world state to clientTick (proper lag comp)
             // before raycasting; for now we use the server's current state.
             if (Physics.Raycast(origin, direction, out RaycastHit hit, _config.Range, ~0, QueryTriggerInteraction.Ignore))
             {
