@@ -74,10 +74,44 @@ Both are mandatory for the repo to round-trip cleanly through git.
 
 Already created at `client/.gitignore` (Unity-specific ignores scoped to the client workspace, in addition to the repo-root `.gitignore`). Don't ignore `.meta` files — Unity needs them and the Version Control setting above makes sure they're text.
 
-## 6. Verify
+## 6. Player prefab (Phase 2)
+
+Phase 2 ships the C# scripts for client-predicted, server-reconciled movement. Wire them into a Unity prefab manually.
+
+### 6a. Input Actions asset
+
+1. **Project window** → `Assets/_Project/Settings/` → right-click → **Create → Input Actions**. Name it `PlayerInput.inputactions`.
+2. Open the asset and create one Action Map (e.g. `Player`) with three actions:
+   - `Move` — Action type **Value**, Control type **Vector2**. Add a 2D Vector composite bound to WASD; add Left Stick on a Gamepad.
+   - `Jump` — Action type **Button**. Bind to Space and Gamepad South Button.
+   - `Sprint` — Action type **Button**. Bind to Left Shift and Gamepad Left Stick Press.
+3. Save the asset.
+
+### 6b. Player prefab
+
+1. **Hierarchy** → right-click → **3D Object → Capsule**. Rename to `Player`.
+2. Add components:
+   - **Rigidbody** — Mass 1, Use Gravity ✓, Interpolate = **Interpolate**, Collision Detection = **Continuous Dynamic**, Constraints → Freeze Rotation **X** and **Z**.
+   - **NetworkObject** (FishNet).
+   - **PropHuntMovement** (the script from this phase).
+   - **PlayerInput** (the script from this phase). Drag `PlayerInput.inputactions` into its **Actions** slot.
+3. Drag the `Player` GameObject into `Assets/_Project/Prefabs/Player/` to make it a prefab.
+4. Delete the scene instance — spawning is handled by the network manager later.
+
+### 6c. Physics + prediction
+
+FishNet Prediction v2 takes over physics stepping. On the GameObject hosting your `NetworkManager`:
+
+- Add a **PredictionManager** component (if not auto-added).
+- Set its **Physics Mode** to **TimeManager** (not **Unity**) so `Physics.Simulate` is driven on the network tick. Without this, Rigidbody-based prediction will drift.
+
+Spawning the prefab through a `NetworkManager`/`PlayerSpawner` is out of scope for Phase 2 — covered in a later phase.
+
+## 7. Verify
 
 - Open the project in Unity → Console should show **zero compile errors** after FishNet finishes importing.
-- All 14 marker classes from Phase 1 should be visible in the Project window under `Assets/_Project/Code/...`.
+- All marker classes from Phase 1 (minus `MovementMarker.cs`, which Phase 2 deletes) should be visible under `Assets/_Project/Code/...`.
 - `Assets/_Project/Code/PropHunt.asmdef` should show in the inspector as one assembly named `PropHunt` with `FishNet.Runtime` listed under **Assembly Definition References** (no longer red).
+- The four Phase 2 scripts (`PlayerInput.cs`, `MoveData.cs`, `ReconcileData.cs`, `PropHuntMovement.cs`) compile cleanly under the same assembly.
 
-If any of those fail, stop and fix before moving to Phase 2.
+If any of those fail, stop and fix before moving to the next phase.
