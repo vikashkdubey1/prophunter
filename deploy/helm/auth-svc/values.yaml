@@ -1,0 +1,46 @@
+image:
+  repository: ghcr.io/PLACEHOLDER-OWNER/prophunt-auth-svc
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+service:
+  type: ClusterIP
+  port: 8081
+
+# Plain env vars — fine for non-secret config.
+env:
+  PORT: "8081"
+  JWT_ISSUER: "prophunt-auth"
+  ACCESS_TOKEN_TTL: "15m"
+  REFRESH_TOKEN_TTL: "720h"
+
+# Secret-backed env vars. The chart does NOT create the Secret — provision
+# it out-of-band so kube-apply doesn't have credentials in plaintext:
+#   kubectl -n <ns> create secret generic auth-svc-secrets \
+#     --from-literal=DATABASE_URL=postgres://... \
+#     --from-literal=JWT_SIGNING_KEY=$(openssl rand -base64 48 | head -c 64)
+# secretName defaults to "<release-name>-secrets"; override if you reuse
+# secrets across releases.
+secret:
+  name: ""              # empty -> "<release-name>-secrets"
+  keys:
+    - DATABASE_URL
+    - JWT_SIGNING_KEY
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: false
+  className: nginx
+  host: auth.prophunt.example.com
+  path: /v1/auth
+  pathType: Prefix
+  tls: []

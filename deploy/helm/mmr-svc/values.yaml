@@ -1,0 +1,41 @@
+image:
+  repository: ghcr.io/PLACEHOLDER-OWNER/prophunt-mmr-svc
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+service:
+  type: ClusterIP
+  port: 8083
+
+env:
+  PORT: "8083"
+  REDIS_URL: "redis://redis:6379/0"
+
+# INTERNAL_TOKEN gates POST /v1/mmr/match-result — must match what
+# server-to-server callers (gameserver, matchmaker post-game hook) send.
+#   kubectl -n <ns> create secret generic mmr-svc-secrets \
+#     --from-literal=DATABASE_URL=postgres://... \
+#     --from-literal=INTERNAL_TOKEN=$(openssl rand -base64 32 | head -c 48)
+secret:
+  name: ""
+  keys:
+    - DATABASE_URL
+    - INTERNAL_TOKEN
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: false
+  className: nginx
+  host: mmr.prophunt.example.com
+  path: /v1/leaderboard
+  pathType: Prefix
+  tls: []

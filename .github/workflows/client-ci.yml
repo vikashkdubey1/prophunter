@@ -1,0 +1,102 @@
+name: client-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/client-ci.yml'
+  pull_request:
+    paths:
+      - 'client/**'
+      - '.github/workflows/client-ci.yml'
+
+concurrency:
+  group: client-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Required secrets (configure under repo Settings → Secrets and variables → Actions).
+# See .github/SECRETS.md for how to obtain them.
+#   UNITY_LICENSE   base64-encoded .ulf license file
+#   UNITY_EMAIL     Unity ID email
+#   UNITY_PASSWORD  Unity ID password
+#   GITHUB_TOKEN    auto-injected by Actions
+
+jobs:
+  test:
+    name: Test (EditMode)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Cache Library/
+        uses: actions/cache@v4
+        with:
+          path: client/Library
+          key: Library-test-${{ hashFiles('client/Assets/**', 'client/Packages/**', 'client/ProjectSettings/**') }}
+          restore-keys: |
+            Library-test-
+            Library-
+      - name: Run EditMode tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: client
+          testMode: EditMode
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build (${{ matrix.targetPlatform }})
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - targetPlatform: StandaloneWindows64
+            allowFailure: false
+          - targetPlatform: StandaloneOSX
+            allowFailure: true
+          - targetPlatform: StandaloneLinux64
+            allowFailure: true
+          - targetPlatform: iOS
+            allowFailure: true
+          - targetPlatform: Android
+            allowFailure: true
+    # Per-target continue-on-error: Windows must succeed; the rest are
+    # exploratory until signing is wired up (iOS provisioning, Android
+    # keystore — see docs/build-tablet.md).
+    continue-on-error: ${{ matrix.allowFailure }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Cache Library/
+        uses: actions/cache@v4
+        with:
+          path: client/Library
+          key: Library-build-${{ matrix.targetPlatform }}-${{ hashFiles('client/Assets/**', 'client/Packages/**', 'client/ProjectSettings/**') }}
+          restore-keys: |
+            Library-build-${{ matrix.targetPlatform }}-
+            Library-
+      - name: Build ${{ matrix.targetPlatform }}
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: client
+          targetPlatform: ${{ matrix.targetPlatform }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.targetPlatform }}
+          path: build
+          if-no-files-found: ignore

@@ -1,0 +1,45 @@
+image:
+  repository: ghcr.io/PLACEHOLDER-OWNER/prophunt-profile-svc
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+service:
+  type: ClusterIP
+  port: 8082
+
+env:
+  PORT: "8082"
+  JWT_ISSUER: "prophunt-auth"
+  ACCESS_TOKEN_TTL: "15m"
+  # REDIS_URL is non-secret because it's just a coordinates URL; auth
+  # creds (if any) belong in the secret as a separate full-DSN var.
+  REDIS_URL: "redis://redis:6379/0"
+
+# DATABASE_URL and JWT_SIGNING_KEY come from a Kubernetes Secret —
+# JWT_SIGNING_KEY MUST match the value auth-svc signs with.
+#   kubectl -n <ns> create secret generic profile-svc-secrets \
+#     --from-literal=DATABASE_URL=postgres://... \
+#     --from-literal=JWT_SIGNING_KEY=...
+secret:
+  name: ""
+  keys:
+    - DATABASE_URL
+    - JWT_SIGNING_KEY
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: false
+  className: nginx
+  host: profile.prophunt.example.com
+  path: /v1/profile
+  pathType: Prefix
+  tls: []

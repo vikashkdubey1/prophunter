@@ -1,0 +1,43 @@
+image:
+  repository: ghcr.io/PLACEHOLDER-OWNER/prophunt-matchmaker
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Matchmaker holds in-process ticket state; until the Open Match swap
+# (cmd/matchmaker/MIGRATION.md) keep replicas=1 to avoid duplicating
+# tickets across pods.
+replicas: 1
+
+service:
+  type: ClusterIP
+  port: 8084
+
+env:
+  PORT: "8084"
+  JWT_ISSUER: "prophunt-auth"
+  ACCESS_TOKEN_TTL: "15m"
+  MATCH_SIZE: "12"     # production size; the docker-compose dev value (2) is dev-only
+  MMR_WINDOW: "200"
+  TICK_INTERVAL: "5s"
+
+secret:
+  name: ""
+  keys:
+    - DATABASE_URL
+    - JWT_SIGNING_KEY
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+ingress:
+  enabled: false
+  className: nginx
+  host: matchmaker.prophunt.example.com
+  path: /v1/queue
+  pathType: Prefix
+  tls: []

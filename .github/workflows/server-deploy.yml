@@ -1,0 +1,136 @@
+name: server-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        type: choice
+        required: true
+        options:
+          - dev
+          - staging
+          - prod
+        default: dev
+      services:
+        # GitHub Actions doesn't have a true multi-select input. Pass a
+        # comma-separated list — empty/whitespace entries are ignored,
+        # spaces around commas are tolerated. Default deploys all four.
+        description: 'Services to deploy (comma-separated: auth-svc, profile-svc, mmr-svc, matchmaker)'
+        type: string
+        required: true
+        default: 'auth-svc,profile-svc,mmr-svc,matchmaker'
+
+concurrency:
+  group: server-deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-svc, profile-svc, mmr-svc, matchmaker]
+    steps:
+      - name: Skip if not selected
+        id: filter
+        run: |
+          # Normalize: lowercase, strip spaces, then check membership.
+          want="$(echo '${{ inputs.services }}' | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+          if echo ",$want," | grep -q ",${{ matrix.service }},"; then
+            echo "selected=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "selected=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.filter.outputs.selected == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        if: steps.filter.outputs.selected == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        if: steps.filter.outputs.selected == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute short SHA
+        if: steps.filter.outputs.selected == 'true'
+        id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build & push ${{ matrix.service }}
+        if: steps.filter.outputs.selected == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: server
+          file: server/cmd/${{ matrix.service }}/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/prophunt-${{ matrix.service }}:${{ steps.sha.outputs.short }}
+            ghcr.io/${{ github.repository_owner }}/prophunt-${{ matrix.service }}:${{ inputs.environment }}-latest
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: latest
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure kubeconfig
+        # KUBECONFIG_<ENV> is a base64-encoded kubeconfig stored per-environment
+        # under repo Settings → Environments → <env> → Secrets.
+        run: |
+          mkdir -p "$HOME/.kube"
+          case "${{ inputs.environment }}" in
+            dev)     echo "${{ secrets.KUBECONFIG_DEV }}"     | base64 -d > "$HOME/.kube/config" ;;
+            staging) echo "${{ secrets.KUBECONFIG_STAGING }}" | base64 -d > "$HOME/.kube/config" ;;
+            prod)    echo "${{ secrets.KUBECONFIG_PROD }}"    | base64 -d > "$HOME/.kube/config" ;;
+          esac
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Compute short SHA
+        id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Helm upgrade selected services
+        run: |
+          ns="prophunt-${{ inputs.environment }}"
+          want="$(echo '${{ inputs.services }}' | tr -d ' ' | tr '[:upper:]' '[:lower:]')"
+          IFS=',' read -ra svcs <<< "$want"
+          for svc in "${svcs[@]}"; do
+            [ -z "$svc" ] && continue
+            chart="deploy/helm/$svc"
+            if [ ! -d "$chart" ]; then
+              echo "::error::No Helm chart at $chart"
+              exit 1
+            fi
+            echo "::group::helm upgrade $svc -> $ns"
+            helm upgrade --install "prophunt-$svc" "$chart" \
+              --namespace "$ns" \
+              --create-namespace \
+              --set image.repository="ghcr.io/${{ github.repository_owner }}/prophunt-$svc" \
+              --set image.tag="${{ steps.sha.outputs.short }}" \
+              --wait --timeout 5m
+            echo "::endgroup::"
+          done
