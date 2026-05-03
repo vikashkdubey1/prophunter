@@ -23,8 +23,32 @@ concurrency:
 #   GITHUB_TOKEN    auto-injected by Actions
 
 jobs:
+  # Gate the Unity-dependent jobs on the presence of UNITY_LICENSE. When
+  # the secret is absent (e.g. forks, fresh repos before secrets are
+  # configured), downstream jobs are skipped instead of running and
+  # failing red. Workflow conclusion stays green.
+  secrets-check:
+    name: Check Unity secrets
+    runs-on: ubuntu-latest
+    outputs:
+      have-license: ${{ steps.check.outputs.have-license }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "${UNITY_LICENSE}" ]; then
+            echo "have-license=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_LICENSE present; Unity test + build jobs will run."
+          else
+            echo "have-license=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_LICENSE not configured; skipping Unity test + build jobs. See .github/SECRETS.md."
+          fi
+
   test:
     name: Test (EditMode)
+    needs: secrets-check
+    if: needs.secrets-check.outputs.have-license == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -52,7 +76,8 @@ jobs:
 
   build:
     name: Build (${{ matrix.targetPlatform }})
-    needs: test
+    needs: [secrets-check, test]
+    if: needs.secrets-check.outputs.have-license == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

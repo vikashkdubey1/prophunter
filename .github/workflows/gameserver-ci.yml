@@ -16,7 +16,29 @@ concurrency:
 # gameserver/Dockerfile, and pushes to ghcr.io/<owner>/prophunt-gameserver
 # tagged with both `latest` and the short commit SHA.
 jobs:
+  # Same gating pattern as client-ci: skip cleanly when UNITY_LICENSE is
+  # absent rather than red-failing. See .github/SECRETS.md.
+  secrets-check:
+    name: Check Unity secrets
+    runs-on: ubuntu-latest
+    outputs:
+      have-license: ${{ steps.check.outputs.have-license }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "${UNITY_LICENSE}" ]; then
+            echo "have-license=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_LICENSE present; gameserver build will run."
+          else
+            echo "have-license=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_LICENSE not configured; skipping gameserver build. See .github/SECRETS.md."
+          fi
+
   build:
+    needs: secrets-check
+    if: needs.secrets-check.outputs.have-license == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

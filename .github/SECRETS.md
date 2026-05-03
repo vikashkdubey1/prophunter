@@ -32,9 +32,27 @@ When you wire the iOS/Android signed-build path:
 | `ANDROID_KEYSTORE_BASE64`             | base64-encoded `.keystore` file.                                                                                                                                     |
 | `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | Match the values used during keystore creation (`docs/build-tablet.md`).                                                                                              |
 
+## Behaviour when Unity secrets are absent
+
+`client-ci` and `gameserver-ci` each begin with a tiny `secrets-check`
+job that reads `UNITY_LICENSE` into env and sets a boolean output.
+Downstream jobs (`test`, `build`) carry `needs: secrets-check` plus
+`if: needs.secrets-check.outputs.have-license == 'true'`, so:
+
+- **Secrets present**: full pipeline runs — EditMode tests, then matrix
+  builds (or the gameserver build).
+- **Secrets absent**: `secrets-check` succeeds (it never fails — it
+  just reports), downstream jobs are reported as **Skipped** (neutral,
+  not red), and the workflow's overall conclusion is **success**.
+
+This keeps the workflow list green-or-skipped on a fresh clone, on
+forks where secrets aren't passed, and during the bootstrap window
+before someone adds the Unity license. Adding the secrets flips the
+gate to `true` on the next commit with no workflow file changes.
+
 ## Verification
 
 After adding the four "Always required" secrets, push a commit that
-touches `client/` and confirm `client-ci` test job passes. The matrix
-build jobs may still fail until signing is wired (expected — they have
-`continue-on-error: true` for everything except Windows).
+touches `client/` and confirm `client-ci` test job passes. Until then,
+both Unity workflows show as ✓ green with their downstream jobs marked
+Skipped.
