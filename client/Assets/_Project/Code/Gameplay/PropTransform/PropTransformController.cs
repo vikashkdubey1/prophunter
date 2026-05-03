@@ -66,8 +66,7 @@ namespace PropHunt.Gameplay.PropTransform
             if (Time.time < _serverNextAllowedTime) return;
             if (!PropRegistry.TryGet(targetId, out PropDefinition def)) return;
 
-            int clientId = conn != null ? conn.ClientId : -1;
-            if (!MatchState.Server.IsProp(clientId)) return;
+            if (MatchState.Server == null || !MatchState.Server.IsProp(conn)) return;
 
             float dist = Vector3.Distance(transform.position, hitPoint);
             if (dist > _maxRange + _serverDistanceSlack) return;

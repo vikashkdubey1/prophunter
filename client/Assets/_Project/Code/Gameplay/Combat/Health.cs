@@ -2,6 +2,7 @@ using System;
 using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
+using PropHunt.Gameplay.MatchFlow;
 using UnityEngine;
 
 namespace PropHunt.Gameplay.Combat
@@ -9,7 +10,9 @@ namespace PropHunt.Gameplay.Combat
     /// <summary>
     /// Server-authoritative health pool. Mutates only on the server; the
     /// resulting value is replicated to all observers via a SyncVar.
-    /// Crossing zero raises <see cref="OnDeath"/> on the server only.
+    /// Crossing zero raises <see cref="OnDeath"/> on the server only and is
+    /// also forwarded to <c>MatchState.Server.PlayerDied</c> so the match
+    /// state machine can decrement alive-prop count and end the round.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class Health : NetworkBehaviour, IDamageable
@@ -23,15 +26,21 @@ namespace PropHunt.Gameplay.Combat
 
         /// <summary>
         /// Fires on the server only when the actor's health crosses to zero.
-        /// Subscribed to in a later phase by the match-flow / scoring system.
         /// The argument is the connection that landed the killing blow
-        /// (may be null for environmental damage).
+        /// (may be null for environmental damage). Match-flow wiring lives
+        /// inside this component; other listeners may also subscribe.
         /// </summary>
         public event Action<NetworkConnection> OnDeath;
 
         public override void OnStartServer()
         {
             _currentHealth.Value = _maxHealth;
+            OnDeath += NotifyMatchState;
+        }
+
+        public override void OnStopServer()
+        {
+            OnDeath -= NotifyMatchState;
         }
 
         public void TakeDamage(float amount, NetworkConnection source)
@@ -44,6 +53,13 @@ namespace PropHunt.Gameplay.Combat
             _currentHealth.Value = next;
 
             if (next <= 0f) OnDeath?.Invoke(source);
+        }
+
+        private void NotifyMatchState(NetworkConnection killer)
+        {
+            // Forward the *dead* player's connection (this Health's owner),
+            // not the killer, since MatchState tracks deaths per-victim.
+            MatchState.Server?.PlayerDied(base.Owner);
         }
     }
 }
