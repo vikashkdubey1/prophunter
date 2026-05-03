@@ -80,12 +80,18 @@ Phase 2 ships the C# scripts for client-predicted, server-reconciled movement. W
 
 ### 6a. Input Actions asset
 
-1. **Project window** → `Assets/_Project/Settings/` → right-click → **Create → Input Actions**. Name it `PlayerInput.inputactions`.
-2. Open the asset and create one Action Map (e.g. `Player`) with three actions:
-   - `Move` — Action type **Value**, Control type **Vector2**. Add a 2D Vector composite bound to WASD; add Left Stick on a Gamepad.
+> **Prereq:** install the **Input System** package once via **Window →
+> Package Manager → Unity Registry → Input System**. Unity will offer to
+> switch the project's Active Input Handling — pick **Both** (legacy +
+> new), since some third-party packages still poll legacy `Input`.
+
+1. **Project window** → `Assets/_Project/Settings/` → right-click → **Create → Input Actions**. For Phase 2, name it `PlayerInput.inputactions` and create one Action Map (e.g. `Player`) with three actions:
+   - `Move` — Action type **Value**, Control type **Vector2**. 2D Vector composite bound to WASD; add Left Stick on a Gamepad.
    - `Jump` — Action type **Button**. Bind to Space and Gamepad South Button.
    - `Sprint` — Action type **Button**. Bind to Left Shift and Gamepad Left Stick Press.
-3. Save the asset.
+2. Save the asset.
+
+> **Phase 8** expands the asset (`InputActions.inputactions` with Move, Look, Jump, Sprint, Fire, Transform, Taunt across KeyboardMouse / Gamepad / Touch schemes). The full spec is in [`docs/input-actions.md`](input-actions.md) — author that asset before adding the Phase 8 touch UI.
 
 ### 6b. Player prefab
 
@@ -149,12 +155,68 @@ When you extend the Player prefab from §6 to support combat:
 - Add **HitscanWeapon** + assign a **WeaponConfig** asset (created via **Create → PropHunt → Weapon Config**) and the player's first-person/firing camera.
 - Optionally add **PropTransformController** if every player can transform; otherwise it's enabled per-role in a later phase.
 
-## 8. Verify
+## 8. Touch controls + tablet builds (Phase 8)
+
+Phase 8 ships the touch overlay and a startup-time quality picker. Three
+manual setup chunks:
+
+### 8a. Author `InputActions.inputactions`
+
+See [`docs/input-actions.md`](input-actions.md) — author the new
+expanded action map (`Move`, `Look`, `Jump`, `Sprint`, `Fire`,
+`Transform`, `Taunt`) at `Assets/_Project/Settings/InputActions.inputactions`.
+This supersedes the Phase-2 `PlayerInput.inputactions`.
+
+### 8b. Add an `InputSchemeRouter` to the scene
+
+1. **Hierarchy** → **Create Empty** at the scene root, name it
+   `Systems`. Put scene-wide singletons under here.
+2. Add the **InputSchemeRouter** component to it.
+3. On your **Player** prefab, drag the `Systems → InputSchemeRouter`
+   into `PlayerInput.Router` so touch sessions can override the Move axis.
+
+### 8c. Build the `TouchControlsCanvas`
+
+1. **GameObject → UI → Canvas**, name it `TouchControlsCanvas`. Set
+   **Render Mode = Screen Space – Overlay**.
+2. Add **TouchControlsCanvas** component; drag the `InputSchemeRouter`
+   into its slot.
+3. Add **SafeAreaFitter** to the Canvas root.
+4. Build the children:
+   - **Move joystick** — empty GameObject anchored bottom-left covering
+     the left half of the screen. Add **VirtualJoystick** + assign
+     `Zone` (this rect), `Base` (a hidden Image), `Knob` (smaller hidden
+     Image).
+   - **Look joystick** — same on the right half.
+   - **Fire button** — large UGUI Button bottom-right; add Unity's
+     **OnScreenButton** with **Control Path** `<Mouse>/leftButton`.
+   - **Jump / Transform / Taunt buttons** — smaller, placed in the
+     safe-area corners; **OnScreenButton** with `<Keyboard>/space`,
+     `<Keyboard>/e`, `<Keyboard>/t` respectively.
+5. Drag both VirtualJoysticks into the **TouchControlsCanvas**'s
+   `Move Joystick` / `Look Joystick` slots.
+
+### 8d. Add `QualityProfile`
+
+1. On `Systems` (from 8b), add the **QualityProfile** component.
+2. Author one **TierProfile** entry per tier you ship:
+   `HighPC`, `MidPC`, `iPadPro`, `iPadAir`, `LowAndroid` — each with a
+   different URP asset and a `DynamicResolutionScale` in [0, 1].
+3. Camera GameObjects must have **Allow Dynamic Resolution** ✓ for the
+   scale to take effect.
+
+### 8e. Tablet builds
+
+See [`docs/build-tablet.md`](build-tablet.md) for iOS (Xcode + Fastlane)
+and Android (AAB + bundletool) build steps.
+
+## 9. Verify
 
 - Open the project in Unity → Console should show **zero compile errors** after FishNet and Input System finish importing.
-- All marker classes from Phase 1 (minus `MovementMarker.cs`, `PropTransformMarker.cs`, `CombatMarker.cs`, `MatchFlowMarker.cs` — replaced by real code) should be visible under `Assets/_Project/Code/...`.
+- All marker classes from Phase 1 (minus `MovementMarker.cs`, `PropTransformMarker.cs`, `CombatMarker.cs`, `MatchFlowMarker.cs`, `TouchControlsMarker.cs`, `InputMarker.cs` — replaced by real code) should be visible under `Assets/_Project/Code/...`.
 - `Assets/_Project/Code/PropHunt.asmdef` shows one assembly named `PropHunt` with `FishNet.Runtime` referenced (no longer red).
-- The Phase 2 scripts (`PlayerInput.cs`, `MoveData.cs`, `ReconcileData.cs`, `PropHuntMovement.cs`) and Phase 3 scripts (`PropDefinition.cs`, `PropRegistry.cs`, `PropTarget.cs`, `PropTransformController.cs`, `WeaponConfig.cs`, `IDamageable.cs`, `Health.cs`, `HitscanWeapon.cs`, `MatchState.cs`) all compile cleanly under that same assembly.
-- **Window → General → Test Runner** → **EditMode** → run all. The two `PropRegistryTests` cases should pass green.
+- The Phase 2 scripts, Phase 3 scripts, and Phase 8 scripts (`InputSchemeRouter.cs`, `QualityProfile.cs`, `VirtualJoystick.cs`, `TouchControlsCanvas.cs`, `SafeAreaFitter.cs`, `AgonesIntegration.cs`) all compile cleanly under that same assembly.
+- **Window → General → Test Runner** → **EditMode** → run all. The Phase 3 + Phase 4 cases should pass green.
+- Switch to a Touch device emulation (Game view → Simulator → iPad model) and confirm `TouchControlsCanvas` appears, joysticks float to where you tap, and Fire/Jump/Transform/Taunt presses register.
 
 If any of those fail, stop and fix before moving to the next phase.
