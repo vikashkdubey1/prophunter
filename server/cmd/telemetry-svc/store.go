@@ -33,7 +33,12 @@ func (s *pgStore) InsertBatch(ctx context.Context, events []eventIn) error {
 		)
 	}
 	res := s.pool.SendBatch(ctx, batch)
-	defer res.Close()
+	// Discarding Close()'s error is intentional: per-statement query
+	// errors (constraint violations, syntax, etc.) are surfaced via the
+	// Exec() loop below. Close() only reports cleanup-stream state
+	// (connection condition, discarded-unread-results on early return) —
+	// nothing not already returned to the caller above.
+	defer func() { _ = res.Close() }()
 	for i := range events {
 		if _, err := res.Exec(); err != nil {
 			return fmt.Errorf("insert event %d: %w", i, err)

@@ -83,7 +83,7 @@ func main() {
 			os.Exit(1)
 		}
 		rdb := redis.NewClient(opts)
-		defer rdb.Close()
+		defer func() { _ = rdb.Close() }()
 		if err := rdb.Ping(ctx).Err(); err != nil {
 			logger.Error("redis ping", "error", err.Error())
 			os.Exit(1)

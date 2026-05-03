@@ -32,10 +32,14 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
+        # action@v9 supports golangci-lint v2.x; pin the binary to v2.12.1
+        # since "latest" historically resolved to a v1.x release that
+        # couldn't analyze Go 1.25 source. Bump deliberately, not via
+        # auto-track.
+        uses: golangci/golangci-lint-action@v9
         with:
           working-directory: server
-          version: latest
+          version: v2.12.1
 
   test:
     runs-on: ubuntu-latest
