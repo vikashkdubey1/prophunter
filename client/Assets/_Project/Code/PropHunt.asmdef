@@ -2,7 +2,9 @@
     "name": "PropHunt",
     "rootNamespace": "PropHunt",
     "references": [
-        "FishNet.Runtime"
+        "FishNet.Runtime",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

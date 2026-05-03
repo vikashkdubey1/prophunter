@@ -85,6 +85,7 @@ When you create new files, put them in the right place. If you're unsure, ask be
 - **Style:** PascalCase types and public members, `_camelCase` private fields, `camelCase` locals/parameters. No `m_` prefix.
 - **Async:** prefer `UniTask` over `Task` for game-loop-friendly async; if you add it, use the package `com.cysharp.unitask`. Don't add it speculatively — wait until it's needed.
 - **Networking:** every networked behaviour inherits from `FishNet.Object.NetworkBehaviour`. Server-authoritative by default. Anything client-predicted **must** also have a server-side reconcile.
+- **FishNet version:** pinned to **4.7.2** (or compatible 4.x). Prediction code uses **Prediction V2** — override `CreateReconcile()` and call your `[Reconcile]` method from inside it; do NOT use the V1 pattern of hooking `TimeManager.OnPostTick` to send reconciles, that API was removed in v4. See `client/.../Gameplay/Movement/PropHuntMovement.cs` and the package's `Demos/Prediction/Rigidbody/RigidbodyPrediction.cs` for the canonical shape.
 - **No `Update()` for networked logic** — use `TimeManager.OnTick` so behaviour is deterministic across clients.
 - **Allocations:** avoid per-frame allocations in gameplay code. No LINQ in `Update`, `OnTick`, or hot paths.
 

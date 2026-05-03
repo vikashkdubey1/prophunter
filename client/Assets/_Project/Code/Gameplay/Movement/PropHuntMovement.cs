@@ -7,20 +7,25 @@ namespace PropHunt.Gameplay.Movement
 {
     /// <summary>
     /// Server-authoritative, client-predicted player movement built on the
-    /// FishNet (Prediction v2) tick loop.
+    /// FishNet 4 Prediction V2 tick loop.
     ///
     /// Flow each tick:
     ///   1. <see cref="OnTick"/> builds a <see cref="MoveData"/> from
     ///      <see cref="PlayerInput"/> on the owner (default elsewhere) and
-    ///      calls <see cref="Move"/>.
+    ///      calls <see cref="Move"/>; then explicitly invokes
+    ///      <see cref="CreateReconcile"/>.
     ///   2. FishNet runs <see cref="Move"/> as the deterministic simulation
     ///      step on both the owner (prediction) and the server
     ///      (authoritative). The same code path runs in both places.
-    ///   3. <see cref="OnPostTick"/>, on the server only, snapshots the
-    ///      authoritative state into a <see cref="ReconcileData"/> and calls
-    ///      <see cref="Reconcile"/>. The owner uses that to rewind and replay
-    ///      its queued inputs from the server's frame of reference whenever
-    ///      its prediction diverges.
+    ///   3. <see cref="CreateReconcile"/> snapshots current state into a
+    ///      <see cref="ReconcileData"/> and calls <see cref="Reconcile"/> on
+    ///      every machine each tick. The codegen behind the [Reconcile]
+    ///      attribute handles the network send (server-to-clients) and the
+    ///      replay logic (client rewinds + replays queued inputs from the
+    ///      server's snapshot when prediction diverges). Per FishNet 4 docs,
+    ///      both the server and client should build reconcile data — the
+    ///      client copy is a fallback used if the server's reconcile packet
+    ///      drops.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public sealed class PropHuntMovement : NetworkBehaviour
@@ -47,19 +52,19 @@ namespace PropHunt.Gameplay.Movement
         public override void OnStartNetwork()
         {
             base.TimeManager.OnTick += OnTick;
-            base.TimeManager.OnPostTick += OnPostTick;
         }
 
         public override void OnStopNetwork()
         {
             if (base.TimeManager == null) return;
             base.TimeManager.OnTick -= OnTick;
-            base.TimeManager.OnPostTick -= OnPostTick;
         }
 
         // Build input on the owner; pass default elsewhere. FishNet's
         // prediction subsystem replays queued data on the server and
         // remote clients via the [Replicate] method automatically.
+        // CreateReconcile is invoked on every tick on every machine —
+        // see V2 demo (FishNet/Demos/Prediction/Rigidbody/RigidbodyPrediction.cs).
         private void OnTick()
         {
             MoveData md = default;
@@ -71,11 +76,15 @@ namespace PropHunt.Gameplay.Movement
                 md.Sprint = s.Sprint;
             }
             Move(md);
+            CreateReconcile();
         }
 
-        private void OnPostTick()
+        // V2 override point. FishNet's codegen wraps the [Reconcile] call
+        // below so the server is the only one that actually transmits;
+        // building on the client is a no-network-cost fallback used when
+        // the server's reconcile packet drops. NOT gated on IsServerStarted.
+        public override void CreateReconcile()
         {
-            if (!base.IsServerStarted) return;
             ReconcileData rd = new ReconcileData
             {
                 Position = transform.position,
