@@ -1,0 +1,41 @@
+# Fleet of headless Unity dedicated servers. The Fleet controller keeps
+# `replicas` GameServers Ready at all times (replacing any that get
+# Allocated, drained, or crash).
+apiVersion: agones.dev/v1
+kind: Fleet
+metadata:
+  name: prophunt
+spec:
+  replicas: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+  template:
+    metadata:
+      labels:
+        app: prophunt-gameserver
+    spec:
+      ports:
+        - name: game
+          portPolicy: Dynamic
+          containerPort: 7777
+          protocol: UDP
+      health:
+        initialDelaySeconds: 30
+        periodSeconds: 5
+        failureThreshold: 3
+      template:
+        spec:
+          containers:
+            - name: prophunt-gameserver
+              image: prophunt-gameserver:dev
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "256Mi"
+                limits:
+                  cpu: "1000m"
+                  memory: "1Gi"

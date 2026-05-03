@@ -1,0 +1,19 @@
+# Buffer-based autoscaler: keep 2 GameServers Ready at all times
+# (any time the Ready pool drops below 2 the Fleet scales up; when it
+# climbs above 2 idle Readys, Agones scales back down within the bounds).
+apiVersion: autoscaling.agones.dev/v1
+kind: FleetAutoscaler
+metadata:
+  name: prophunt
+spec:
+  fleetName: prophunt
+  policy:
+    type: Buffer
+    buffer:
+      bufferSize: 2
+      minReplicas: 2
+      maxReplicas: 50
+  sync:
+    type: FixedInterval
+    fixedInterval:
+      seconds: 5

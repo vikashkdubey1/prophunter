@@ -1,0 +1,35 @@
+# Agones GameServer template for the Prop Hunt headless Unity server.
+# The Fleet (fleet.yaml) references this template by spec; you usually
+# don't apply this file directly — it's here for parity with the Agones
+# docs and as a one-off allocation source.
+apiVersion: agones.dev/v1
+kind: GameServer
+metadata:
+  # Fixed name (not generateName) so this manifest is `kubectl apply`-safe.
+  # If you need multiple ad-hoc GameServers, copy this file and rename.
+  name: prophunt-standalone
+  labels:
+    app: prophunt-gameserver
+spec:
+  ports:
+    - name: game
+      portPolicy: Dynamic     # Agones picks a host port; client gets it post-allocation.
+      containerPort: 7777
+      protocol: UDP
+  health:
+    initialDelaySeconds: 30   # Unity headless boot can take ~10–25s.
+    periodSeconds: 5
+    failureThreshold: 3
+  template:
+    spec:
+      containers:
+        - name: prophunt-gameserver
+          image: prophunt-gameserver:dev
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
