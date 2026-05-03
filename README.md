@@ -7,7 +7,7 @@ A cross-platform multiplayer Prop Hunt game targeting Windows, macOS, Linux, iPa
 | Tool | Version | Purpose |
 |---|---|---|
 | Unity | 2022.3 LTS | Client & headless game-server builds |
-| Go | 1.22+ | Backend microservices |
+| Go | 1.25+ | Backend microservices (transitive floor from `golang-migrate`) |
 | Docker | latest stable | Local dev for backend + game-server image |
 | kubectl | latest stable | Talking to local/remote Kubernetes (Agones) |
 

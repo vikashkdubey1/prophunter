@@ -1,0 +1,73 @@
+# Local dev stack: postgres + redis + the two phase-5 services. Boot with:
+#   docker compose up --build
+# Both services run their own embedded golang-migrate migrations on startup
+# (with retry), so no separate migrate step is needed in dev.
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: prophunt
+      POSTGRES_PASSWORD: prophunt
+      POSTGRES_DB: prophunt
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prophunt -d prophunt"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  auth-svc:
+    build:
+      context: ./server
+      dockerfile: cmd/auth-svc/Dockerfile
+    environment:
+      PORT: "8081"
+      DATABASE_URL: "postgres://prophunt:prophunt@postgres:5432/prophunt?sslmode=disable"
+      JWT_SIGNING_KEY: "dev-jwt-signing-key-please-change-32b"
+      JWT_ISSUER: "prophunt-auth"
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  profile-svc:
+    build:
+      context: ./server
+      dockerfile: cmd/profile-svc/Dockerfile
+    environment:
+      PORT: "8082"
+      DATABASE_URL: "postgres://prophunt:prophunt@postgres:5432/prophunt?sslmode=disable"
+      # Must match auth-svc — profile-svc only verifies tokens.
+      JWT_SIGNING_KEY: "dev-jwt-signing-key-please-change-32b"
+      JWT_ISSUER: "prophunt-auth"
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-svc:
+        # auth-svc creates the users table; profile-svc's migration adds a
+        # FK to it. The migrate-with-retry loop in profile-svc/main.go
+        # handles transient races, but waiting for auth-svc shortens first
+        # boot time noticeably.
+        condition: service_started
+    restart: on-failure
+
+volumes:
+  postgres_data:
