@@ -16,6 +16,7 @@ import (
 	"github.com/PLACEHOLDER-OWNER/prophunt/server/internal/httpx"
 	"github.com/go-chi/chi/v5"
 	"github.com/kelseyhightower/envconfig"
+	"github.com/redis/go-redis/v9"
 )
 
 //go:embed migrations/*.sql
@@ -33,6 +34,9 @@ type config struct {
 	RunMigrationsOnly bool          `envconfig:"RUN_MIGRATIONS_ONLY" default:"false"`
 	MigrateRetries    int           `envconfig:"MIGRATE_RETRIES" default:"30"`
 	MigrateRetryWait  time.Duration `envconfig:"MIGRATE_RETRY_WAIT" default:"2s"`
+	// REDIS_URL enables rank percentile in /v1/profile/me. If unset the
+	// field is omitted from responses (i.e. Phase 5 behaviour).
+	RedisURL string `envconfig:"REDIS_URL" default:""`
 }
 
 func main() {
@@ -71,8 +75,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	var ranker Ranker
+	if cfg.RedisURL != "" {
+		opts, err := redis.ParseURL(cfg.RedisURL)
+		if err != nil {
+			logger.Error("redis parse", "error", err.Error())
+			os.Exit(1)
+		}
+		rdb := redis.NewClient(opts)
+		defer rdb.Close()
+		if err := rdb.Ping(ctx).Err(); err != nil {
+			logger.Error("redis ping", "error", err.Error())
+			os.Exit(1)
+		}
+		ranker = &redisRanker{rdb: rdb}
+	}
+
 	store := NewPgStore(pool)
-	h := &handlers{store: store, logger: logger}
+	h := &handlers{store: store, logger: logger, ranker: ranker}
 
 	srv := httpx.New(":"+cfg.Port, logger, func(r chi.Router) {
 		r.Route("/v1/profile", func(r chi.Router) {
@@ -83,7 +103,7 @@ func main() {
 	})
 
 	go func() {
-		logger.Info("listening", "addr", ":"+cfg.Port)
+		logger.Info("listening", "addr", ":"+cfg.Port, "redis_enabled", ranker != nil)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("server", "error", err.Error())
 			os.Exit(1)

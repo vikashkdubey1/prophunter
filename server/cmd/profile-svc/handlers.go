@@ -13,12 +13,15 @@ import (
 )
 
 // Profile is the JSON representation returned by /v1/profile/me.
+// RankPercentile is populated from Redis when REDIS_URL is configured;
+// nil otherwise (and omitted from JSON when nil via the "omitempty" tag).
 type Profile struct {
-	UserID    string    `json:"user_id"`
-	Username  *string   `json:"username"`
-	AvatarURL *string   `json:"avatar_url"`
-	MMR       int       `json:"mmr"`
-	CreatedAt time.Time `json:"created_at"`
+	UserID         string    `json:"user_id"`
+	Username       *string   `json:"username"`
+	AvatarURL      *string   `json:"avatar_url"`
+	MMR            int       `json:"mmr"`
+	RankPercentile *float64  `json:"rank_percentile,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // Store is the persistence boundary for profile-svc. Implemented by
@@ -38,6 +41,7 @@ var (
 type handlers struct {
 	store  Store
 	logger *slog.Logger
+	ranker Ranker // may be nil when Redis is not configured
 }
 
 var usernameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,20}$`)
@@ -65,6 +69,7 @@ func (h *handlers) getMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "lookup_failed")
 		return
 	}
+	h.attachRank(r.Context(), p)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -106,7 +111,23 @@ func (h *handlers) patchMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "update_failed")
 		return
 	}
+	h.attachRank(r.Context(), p)
 	writeJSON(w, http.StatusOK, p)
+}
+
+// attachRank populates p.RankPercentile from the ranker when configured.
+// Best-effort: a Redis hiccup logs and leaves the field nil rather than
+// failing the whole request.
+func (h *handlers) attachRank(ctx context.Context, p *Profile) {
+	if h.ranker == nil || p == nil {
+		return
+	}
+	pct, err := h.ranker.Percentile(ctx, p.UserID)
+	if err != nil {
+		h.logger.Warn("rank lookup", "error", err.Error())
+		return
+	}
+	p.RankPercentile = pct
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
