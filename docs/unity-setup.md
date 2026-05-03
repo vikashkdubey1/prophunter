@@ -107,11 +107,54 @@ FishNet Prediction v2 takes over physics stepping. On the GameObject hosting you
 
 Spawning the prefab through a `NetworkManager`/`PlayerSpawner` is out of scope for Phase 2 — covered in a later phase.
 
-## 7. Verify
+## 7. Prop layer + Registry (Phase 3)
 
-- Open the project in Unity → Console should show **zero compile errors** after FishNet finishes importing.
-- All marker classes from Phase 1 (minus `MovementMarker.cs`, which Phase 2 deletes) should be visible under `Assets/_Project/Code/...`.
-- `Assets/_Project/Code/PropHunt.asmdef` should show in the inspector as one assembly named `PropHunt` with `FishNet.Runtime` listed under **Assembly Definition References** (no longer red).
-- The four Phase 2 scripts (`PlayerInput.cs`, `MoveData.cs`, `ReconcileData.cs`, `PropHuntMovement.cs`) compile cleanly under the same assembly.
+Phase 3 ships the prop-transform and combat scripts. Two pieces of authoring data live in Unity (created by hand, since Claude can't author `.asset` files):
+
+### 7a. "Prop" layer
+
+1. **Edit → Project Settings → Tags and Layers** → expand **Layers**.
+2. In the first empty **User Layer** slot (e.g. User Layer 6), type `Prop`. Save.
+3. Every world-prop GameObject the player can transform into (and any scenery you want hunters to be penalised for shooting) goes on this layer.
+
+### 7b. Sample PropDefinition asset
+
+1. **Project window** → `Assets/_Project/` → right-click → **Create → PropHunt → Prop Definition**. Name it e.g. `Crate.asset` and put it under `Assets/_Project/Art/Props/` (create the folder).
+2. Fill in:
+   - **Id** — unique integer (e.g. `1`).
+   - **Display Name** — short label.
+   - **Mesh** — the prop's mesh.
+   - **Material** — the prop's material.
+   - **Scale** — usually `(1, 1, 1)`.
+   - **Health Multiplier** — defaults to `1.0`.
+3. Repeat for each prop the design wants to ship.
+
+### 7c. PropRegistry asset (must be in Resources)
+
+1. **Project window** → right-click `Assets/_Project/Resources/Registries/` → **Create → PropHunt → Prop Registry**. Name it **exactly** `PropRegistry.asset` (path matters — `PropRegistry.cs` loads it via `Resources.Load<PropRegistry>("Registries/PropRegistry")`).
+2. Drag every `PropDefinition` you authored in 7b into the registry's **Props** list.
+
+### 7d. World props
+
+For each prop a player can transform into:
+
+1. Place a GameObject in the level with a Collider, on the `Prop` layer.
+2. Add the **PropTarget** component (Phase 3 script). Set its **Prop Id** to match a `PropDefinition.Id` in the registry.
+
+### 7e. Player components for combat
+
+When you extend the Player prefab from §6 to support combat:
+
+- Add the **Health** component (server-authoritative, `IDamageable`).
+- Add **HitscanWeapon** + assign a **WeaponConfig** asset (created via **Create → PropHunt → Weapon Config**) and the player's first-person/firing camera.
+- Optionally add **PropTransformController** if every player can transform; otherwise it's enabled per-role in a later phase.
+
+## 8. Verify
+
+- Open the project in Unity → Console should show **zero compile errors** after FishNet and Input System finish importing.
+- All marker classes from Phase 1 (minus `MovementMarker.cs`, `PropTransformMarker.cs`, `CombatMarker.cs`, `MatchFlowMarker.cs` — replaced by real code) should be visible under `Assets/_Project/Code/...`.
+- `Assets/_Project/Code/PropHunt.asmdef` shows one assembly named `PropHunt` with `FishNet.Runtime` referenced (no longer red).
+- The Phase 2 scripts (`PlayerInput.cs`, `MoveData.cs`, `ReconcileData.cs`, `PropHuntMovement.cs`) and Phase 3 scripts (`PropDefinition.cs`, `PropRegistry.cs`, `PropTarget.cs`, `PropTransformController.cs`, `WeaponConfig.cs`, `IDamageable.cs`, `Health.cs`, `HitscanWeapon.cs`, `MatchState.cs`) all compile cleanly under that same assembly.
+- **Window → General → Test Runner** → **EditMode** → run all. The two `PropRegistryTests` cases should pass green.
 
 If any of those fail, stop and fix before moving to the next phase.
